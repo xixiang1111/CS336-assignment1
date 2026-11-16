@@ -7,9 +7,10 @@ import regex
 from .common import Pair, validate_special_tokens
 from .pretokenize import PATTERN, split_special
 
+from .naive import merge_sequence #调用A3
 
 class Tokenizer:
-    """PDF §2.6：由 vocab / merges 构造，或通过 from_files 读取双文件。"""
+    """PDF §2.6:由 vocab / merges 构造，或通过 from_files 读取双文件。"""
 
     def __init__(
         self,
@@ -53,13 +54,27 @@ class Tokenizer:
         return cls(vocab, merges, special_tokens)
 
     def encode_pretoken(self, raw: bytes) -> list[int]:
-        """TODO C1：把一个普通 pre-token 的 bytes 编码为 token IDs。
+        """TODO C1:把一个普通 pre-token 的 bytes 编码为 token IDs。
 
-        使用 self.merge_ranks 的训练顺序（rank 越小优先），不是当前出现频次。
+        使用 self.merge_ranks 的训练顺序(rank 越小优先)，不是当前出现频次。
         self.byte_to_id 提供最终 bytes -> ID 映射，可复用 A3。
-        不修改词表或 merges；空 bytes 返回空列表。
+        不修改词表或 merges;空 bytes 返回空列表。
         """
-        raise NotImplementedError("TODO C1: encode_pretoken")
+        if not raw: return []
+        tokens = [bytes([b]) for b in raw]  
+        while True:
+            min_pair = None
+            min_rank = None
+            for i in range(len(tokens)-1):
+                pair = (tokens[i],tokens[i+1])
+                r = self.merge_ranks.get(pair)
+                if r is not None and ( min_rank is None or r < min_rank ):
+                    min_rank = r
+                    min_pair = pair
+            if min_pair is None: break
+            tokens = merge_sequence(tokens,min_pair)
+
+        return [self.byte_to_id[t] for t in tokens]
 
     def encode(self, text: str) -> list[int]:
         if not isinstance(text, str):
@@ -74,12 +89,13 @@ class Tokenizer:
         return ids
 
     def decode(self, ids: list[int]) -> str:
-        """TODO C2：查词表，拼接全部 bytes 后统一解码 UTF-8（errors='replace'）。
+        """TODO C2:查词表, 拼接全部 bytes 后统一解码 UTF-8(errors='replace')。
 
         不能逐个 token 解码，因为一个汉字/emoji 的字节可能分布在多个 token 中。
-        空输入返回空字符串；未知 ID 抛出 KeyError，不要静默丢弃。
+        空输入返回空字符串；未知 ID 抛出 KeyError,不要静默丢弃。
         """
-        raise NotImplementedError("TODO C2: decode")
+        data = b"".join(self.vocab[i] for i in ids)
+        return data.decode("utf-8", errors="replace")
 
     def encode_iterable(self, iterable: Iterable[str]) -> Iterator[int]:
         """教师提供：逐项编码、逐项产出，不一次性读入全部输入。
