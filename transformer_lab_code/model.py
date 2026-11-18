@@ -68,12 +68,14 @@ class TransformerBlock(nn.Module):
         self.ffn = ffn_cls(d_model, d_ff, device, dtype)
 
     def forward(self, x, token_positions=None):
-        """T10：两段 pre-norm 残差。输入和输出均为 [...,T,D]。
+        """T10:两段 pre-norm 残差。输入和输出均为 [...,T,D]。
 
         y = x + Attention(RMSNorm₁(x))
         z = y + FFN(RMSNorm₂(y))
         """
-        raise NotImplementedError("TODO T10: TransformerBlock.forward")
+        y = x + self.attn(self.ln1(x), token_positions) 
+        z = y + self.ffn(self.ln2(y))
+        return z
 
 
 class TransformerLM(nn.Module):
@@ -81,7 +83,7 @@ class TransformerLM(nn.Module):
                  num_heads: int, d_ff: int, *, rope_theta: float = 10000.0,
                  device=None, dtype=None, use_rope: bool = True, use_norm: bool = True,
                  ffn_type: str = "swiglu", tie_embeddings: bool = False):
-        """PDF transformer_lm：显式接收词表、上下文、层数及 block 参数。"""
+        """PDF transformer_lm:显式接收词表、上下文、层数及 block 参数。"""
         super().__init__()
         self.config = ModelConfig(vocab_size=vocab_size, context_length=context_length, d_model=d_model,
                                   num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta,
@@ -102,14 +104,19 @@ class TransformerLM(nn.Module):
             self.lm_head.weight = self.token_embeddings.weight
 
     def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
-        """T11：h₀ = Embedding(token_ids)，h_l = Block_l(h_{l-1})，l = 1,…,L。
+        """T11:h₀ = Embedding(token_ids),h_l = Block_l(h_{l-1}),l = 1,…,L。
 
         logits = RMSNorm(h_L) W_outᵀ。
         token_ids [B,T] → logits [B,T,V]；输出为未归一化分数。
         """
         if token_ids.shape[-1] > self.context_length or token_ids.shape[-1] == 0:
             raise ValueError("输入长度必须在 [1, context_length] 内")
-        raise NotImplementedError("TODO T11: TransformerLM.forward")
+        x = self.token_embeddings(token_ids)
+        for block in self.layers:
+            x = block(x)
+        x = self.ln_final(x)
+        logits = self.lm_head(x)
+        return logits
 
     def config_dict(self):
         return asdict(self.config)

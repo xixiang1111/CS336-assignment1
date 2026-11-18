@@ -7,20 +7,25 @@ from .layers import Linear, softmax  # noqa: F401 -- T7 使用 softmax
 
 
 def apply_mask(scores, mask):
-    """True = 允许关注；False = 在 softmax 前替换为 -inf。"""
+    """True = 允许关注:False = 在 softmax 前替换为 -inf。"""
     return scores if mask is None else scores.masked_fill(~mask, float("-inf"))
 
 
 def scaled_dot_product_attention(q, k, v, mask=None):
-    """T7：softmax(Q K^T / sqrt(Dk)) V。
+    """T7:softmax(Q K^T / sqrt(Dk)) V。
 
     q [..., Q, Dk]、k [..., K, Dk]、v [..., K, Dv] → [..., Q, Dv]。
-    softmax 沿 key 维度；mask 为 False 的分数为 -∞，True 表示允许关注。
-    复用本阶段的 softmax；不要调用融合 attention。Q 和 K 长度不一定相等。
+    softmax 沿 key 维度:mask 为 False 的分数为 -∞,True 表示允许关注。
+    复用本阶段的 softmax;不要调用融合 attention。Q 和 K 长度不一定相等。
     """
-    raise NotImplementedError("TODO T7: scaled_dot_product_attention")
-
-
+    scores = torch.einsum("... i d, ... j d -> ... i j", q, k)
+    d_k = q.shape[-1]
+    scores = scores / (d_k ** 0.5)
+    if mask is not None:
+        scores = scores.masked_fill(~mask, float("-inf"))
+    attn_weights = softmax(scores, dim=-1)
+    output = torch.einsum("... i j, ... j d -> ... i d", attn_weights, v)
+    return output
 class RotaryPositionalEmbedding(nn.Module):
     def __init__(self, theta: float, d_k: int, max_seq_len: int, device=None):
         super().__init__()
@@ -33,10 +38,10 @@ class RotaryPositionalEmbedding(nn.Module):
         self.register_buffer("sin", angles.sin(), persistent=False)
 
     def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
-        """PDF rope / T8：按 token_positions 旋转相邻坐标，保持 [...,T,Dk] 形状。
+        """PDF rope / T8:按 token_positions 旋转相邻坐标，保持 [...,T,Dk] 形状。
 
-        对位置 p 的第 j 对坐标 (a,b)，旋转角 φ = p θ^(-2j/Dk)：
-        a' = a cosφ - b sinφ，b' = a sinφ + b cosφ，j 从 0 开始。
+        对位置 p 的第 j 对坐标 (a,b)，旋转角 φ = p θ^(-2j/Dk):
+        a' = a cosφ - b sinφ,b' = a sinφ + b cosφ,j 从 0 开始。
         """
         cos = self.cos[token_positions].to(x.dtype)
         sin = self.sin[token_positions].to(x.dtype)
@@ -44,18 +49,19 @@ class RotaryPositionalEmbedding(nn.Module):
         while cos.ndim < x.ndim:
             cos, sin = cos.unsqueeze(-3), sin.unsqueeze(-3)
         even, odd = x[..., 0::2], x[..., 1::2]
-        rotated_even = rotated_odd = None
-        raise NotImplementedError("TODO T8: RotaryPositionalEmbedding.forward — 两条旋转公式")
+        rotated_even = even * cos - odd * sin
+        rotated_odd = even * sin + odd * cos
         return torch.stack((rotated_even, rotated_odd), dim=-1).flatten(-2)
 
 
 def causal_mask(length, device=None):
-    """T9：返回 bool [T,T]；第 i 行只允许 j <= i（含对角线）。
+    """T9:返回 bool [T,T]；第 i 行只允许 j <= i(含对角线)。
 
-    M_ij = True 当且仅当 j ≤ i；其余为 False。
+    M_ij = True 当且仅当 j ≤ i;其余为 False。
     """
-    raise NotImplementedError("TODO T9: causal_mask")
-
+    M=torch.ones(length, length, dtype=torch.bool, device=device)
+    M = torch.tril(M)
+    return M
 
 def split_heads(x, num_heads):
     """[..., T, D] → [..., H, T, Dh]。"""
@@ -63,7 +69,7 @@ def split_heads(x, num_heads):
 
 
 def merge_heads(x):
-    """[..., H, T, Dh] → [..., T, H*Dh]；reshape 处理非连续内存。"""
+    """[..., H, T, Dh] → [..., T, H*Dh];reshape 处理非连续内存。"""
     return x.transpose(-3, -2).reshape(*x.shape[:-3], x.shape[-2], x.shape[-3] * x.shape[-1])
 
 
