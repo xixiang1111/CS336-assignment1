@@ -1,4 +1,4 @@
-"""M4：S2–S3 训练与验证；S1 在 data.get_batch，M1–M3 继续复用。"""
+"""M4：S2–S3 训练与验证;S1 在 data.get_batch,M1-M3 继续复用。"""
 import torch
 
 from .losses import cross_entropy
@@ -17,12 +17,23 @@ def train_step(model, optimizer, batches, max_norm=1.0, precision="fp32"):
     """S2：完成一次优化器更新；返回 Python float 的平均训练 loss。
 
     batches 是等大 microbatch 的 (x,y) 列表，长度即梯度累积次数。
-    顺序：zero_grad → 对每个 batch 调 forward_loss → loss/len(batches) 反传
+    顺序:zero_grad → 对每个 batch 调 forward_loss → loss/len(batches) 反传
     → clip_gradients → optimizer.step。记录 loss 用 loss.detach().item()。
     检查 loss 是否有限，非有限时抛 FloatingPointError，不做参数更新。
     可用 torch.isfinite。不要在 microbatch 之间清零或更新参数。
     """
-    raise NotImplementedError("TODO S2: train_step")
+    optimizer.zero_grad()
+    total_loss = 0.0
+    for x, y in batches:
+        loss = forward_loss(model,x, y,precision=precision)
+        total_loss += loss.detach().item()
+        (loss / len(batches)).backward()
+    mean_loss = total_loss / len(batches)
+    if not torch.isfinite(torch.tensor(mean_loss)):
+        raise FloatingPointError("Loss 出现 NaN 或 inf,停止更新")
+    clip_gradients(model.parameters(), max_norm)
+    optimizer.step()
+    return mean_loss
 
 
 def weighted_validation_loss(batch_mean_losses, token_counts):
@@ -31,4 +42,8 @@ def weighted_validation_loss(batch_mean_losses, token_counts):
     两个等长、非空 Python 列表，token_counts 都为正。
     不要直接平均 batch 的平均值，因为最后一个 batch 可能较小。
     """
-    raise NotImplementedError("TODO S3: weighted_validation_loss")
+    total_loss = 0.0
+    for loss, count in zip(batch_mean_losses, token_counts):
+        total_loss += loss * count
+    total_tokens = sum(token_counts)
+    return total_loss / total_tokens
