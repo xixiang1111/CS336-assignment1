@@ -1,6 +1,6 @@
 # M2 报告
 
-- 姓名/学号：奚响/525033910013；代码 commit：`6547ded`（M2 扩展）；测试结果：`uv run python -m lab_tools.check m2` 68 passed。
+- 姓名/学号：奚响/525033910013；代码 commit：`160315f`（M2 扩展）；测试结果：`uv run python -m lab_tools.check m2` 68 passed。
 
 ## 张量形状
 
