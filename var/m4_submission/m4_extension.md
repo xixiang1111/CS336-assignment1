@@ -1,5 +1,8 @@
 # M4 扩展实验：梯度累积次数对照与 BF16
 
+- 姓名/学号：奚响/525033910013
+- 代码 commit： `9cbac92`
+
 ## 1. 不同梯度累积次数
 
 在 `configs/m4_pilot.json` 基础上构造两组配置，保持**有效 batch = 32**（`batch_size × gradient_accumulation`）：

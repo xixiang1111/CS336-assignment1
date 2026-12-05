@@ -1,5 +1,7 @@
 # M2 扩展实验：形状检查与 RoPE 相对位置
 
+- 姓名/学号：奚响/525033910013
+- 代码 commit：`160315f`
 ## 1. 不同 batch / 序列长度下的形状检查
 
 使用 `TransformerLM(vocab_size=280, context_length=16, d_model=32, num_layers=2, num_heads=4, d_ff=64)` 测试：

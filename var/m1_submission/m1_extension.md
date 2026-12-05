@@ -1,5 +1,8 @@
 # M1 扩展实验：增量 BPE（B 版）与真实语料词表训练
 
+- 姓名/学号：奚响/525033910013
+- 代码 commit：A/C 版 `875fca4`，B 版 `1021f40`，扩展报告 `a49382e`
+- 测试结果：`test_incremental.py` 9 passed；`compare` `equal: true`
 ## 1. 实现与验证
 
 ### 1.1 B 版代码

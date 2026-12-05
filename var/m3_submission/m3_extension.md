@@ -1,5 +1,7 @@
 # M3 扩展实验：随机梯度对照、激活显存估计与不做项说明
 
+- 姓名/学号：奚响/525033910013
+- 代码 commit：`c58e8e8`（M3）
 ## 1. 随机梯度对照
 
 用 `TransformerLM(vocab_size=100, context_length=8, d_model=16, num_layers=1, num_heads=2, d_ff=32)` 对比：
