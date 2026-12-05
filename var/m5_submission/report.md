@@ -2,7 +2,7 @@
 
 ## 实现与版本
 
-- 代码 commit：`9cbac92`（M4 完整代码）+ 本次 M5 配置新增，未修改基线模型代码。
+- 代码 commit：`9cbac92`（实验所用 M4 完整代码）；M5 材料最终提交 `7c82582`。，未修改基线模型代码。
 - 修改内容：新增 `configs/m5_base_trial.json` 和 `configs/m5_nope_trial.json`，仅 `model.use_rope` 不同；训练、生成、画图均使用已有 `lab_tools`。
 - 正确性检查：`uv run python -m lab_tools.check m5` → 91 passed。基线模型代码未改动，M1–M4 验收仍通过。
 
