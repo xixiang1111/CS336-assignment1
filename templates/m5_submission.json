@@ -3,20 +3,20 @@
   "report": "report.md",
   "curve": "curve.svg",
   "comparison": "tokens",
-  "hypothesis": "填写优化动机、预期影响和控制变量",
+  "hypothesis": "RoPE 通过旋转 Q/K 编码相对位置，使注意力分数只依赖 token 的相对距离。TinyStories 是顺序性较强的故事文本，预期带 RoPE 的基线在相同训练量下验证 loss 不差于 NoPE；若 NoPE 明显更差，说明位置编码对故事生成有实质帮助。只改变 model.use_rope，其余配置、数据、tokenizer、seed、训练 token 数、验证范围保持相同，按相同训练 token 数比较。",
   "runs": [
     {
       "role": "baseline",
-      "path": "../m5_baseline"
+      "path": "../m5_base_trial"
     },
     {
       "role": "candidate",
-      "path": "../m5_candidate"
+      "path": "../m5_nope_trial"
     }
   ],
   "samples": [
-    "../m5_baseline_sample.json",
-    "../m5_candidate_sample.json"
+    "../m5_base_sample.json",
+    "../m5_nope_sample.json"
   ],
-  "comparison_explanation": "说明比较方式、具体训练设置与选择原因"
+  "comparison_explanation": "使用 configs/m5_base_trial.json（use_rope=true）和 configs/m5_nope_trial.json（use_rope=false），两份配置除 use_rope 外完全一致。模型 d_model=256、num_layers=4、num_heads=8、d_ff=704、context_length=256，batch_size=8、gradient_accumulation=4、total_steps=500，即 4,096,000 训练 token；seed=42，验证 eval_batches=64、eval_batch_size=8、eval_context_length=256。选择相同 token 数比较，避免训练长度不同带来的终点偏差。"
 }
