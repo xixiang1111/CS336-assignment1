@@ -2,8 +2,8 @@
 
 ## 实现与版本
 
-- 代码 commit：`9cbac92`（实验所用 M4 完整代码）；M5 材料最终提交 `7c82582`，未修改基线模型代码。
-- 修改内容：新增 `configs/m5_baseline.json`（RoPE）和 `configs/m5_no_rope.json`（NoPE），仅 `model.use_rope` 不同；另做 500 步短试跑、第二个种子、SwiGLU vs SiLU、OWT 跨语料、融合 attention、RoPE 10000 步。
+- 代码 commit：`9cbac92`（实验所用 M4 完整代码）；M5 材料最终提交见 `git log`，未修改基线模型代码。
+- 修改内容：新增 `configs/m5_baseline.json`（RoPE）和 `configs/m5_no_rope.json`（NoPE），仅 `model.use_rope` 不同；另做 500 步短试跑、第二种子、SwiGLU vs SiLU、OWT 跨语料、`rope_theta`、融合 attention 端到端、RoPE/NoPE 10000 步。
 - 正确性检查：`uv run python -m lab_tools.check m5` → 91 passed；基线模型代码未改动，M1–M4 验收仍通过。
 
 ## 假设与计划
@@ -14,9 +14,9 @@
 - **主指标**：验证 loss（同 token 数下的最终 val_loss 和曲线）。
 - **修改什么**：只改 `model.use_rope`（true → false）。
 - **保持什么**：数据、tokenizer、模型宽度/深度、`d_ff`、`batch_size`、`gradient_accumulation`、学习率日程、`total_steps`、`seed=42`、验证范围全部相同。
-- **比较方式**：按**相同训练 token 数**比较。主实验 5000 步（40,960,000 token）；补充包括 500 步（4,096,000 token）、第二种子（seed=123）、SwiGLU vs SiLU、OWT 跨语料、融合 attention、RoPE 10000 步（81,920,000 token）。
+- **比较方式**：按**相同训练 token 数**比较。主实验 5000 步（40,960,000 token）；补充包括 500 步、第二种子（seed=123）、SwiGLU vs SiLU、OWT 跨语料、`rope_theta`、融合 attention、RoPE/NoPE 10000 步。
 - **训练配置**：`configs/m5_baseline.json` vs `configs/m5_no_rope.json`，仅 `use_rope` 不同。
-- **停止条件**：跑满 5000 步；若出现 NaN/inf 或 OOM，记录失败并停止。
+- **停止条件**：跑满 5000/10000 步；若出现 NaN/inf 或 OOM，记录失败并停止。
 
 ## 配置与结果
 
@@ -27,13 +27,14 @@
 | baseline（RoPE） | use_rope=true | 约 2.5M | 40,960,000 | 609.9 s | 1.8500 | 67,163 tokens/s | 792.9 MB |
 | candidate（NoPE） | use_rope=false | 约 2.5M | 40,960,000 | 561.7 s | 1.9808 | 72,924 tokens/s | 794.1 MB |
 
-### 补充：RoPE 10000 步（81,920,000 token）
+### 补充：10000 步（81,920,000 token）
 
 | 运行 | 训练 tokens | 时间 | 验证 loss | perplexity | 吞吐 | 峰值显存 |
 |---|---:|---:|---:|---:|---:|---:|
 | RoPE（10000 步） | 81,920,000 | 1162.9 s | 1.7227 | 5.60 | 70,447 tokens/s | 792.9 MB |
+| NoPE（10000 步） | 81,920,000 | 1085.8 s | 1.8187 | 6.16 | 75,448 tokens/s | 794.1 MB |
 
-相比 5000 步的 1.8500，10000 步降到 1.7227，perplexity 从 6.36 降到 5.60；loss 仍在下降但边际收益减小，train/valid 接近，无明显过拟合。
+RoPE 相比 5000 步的 1.8500 降到 1.7227；NoPE 从 1.9808 降到 1.8187。10000 步下 RoPE 仍领先 0.096，差距比 5000 步的 0.13 缩小，但方向一致。NoPE 吞吐快 7.1%。
 
 ### 补充：500 步短试跑（两个种子）
 
@@ -53,22 +54,21 @@
 
 参数量接近（SwiGLU `3×704≈2112`，SiLU `2×1024=2048`）。SwiGLU 的 val_loss 低约 0.11，perplexity 低约 10%，质量更好；SiLU 吞吐略快 1.3%，显存几乎相同。门控的收益大于其计算成本。
 
-### 补充：OWT 跨语料对照（500 步）
+### 补充消融：rope_theta（500 步）
 
-用 OWT 前 100MB 编码的数据（train 11.4M token，valid 11.4M token，vocab 32000），跑 RoPE vs NoPE 各 500 步：
+| rope_theta | 验证 loss | perplexity | 吞吐 |
+|---|---:|---:|---:|
+| 5000 | 2.6290 | 13.86 | 60,704 tokens/s |
+| 10000（默认） | 2.6281 | 13.85 | 61,836 tokens/s |
+| 20000 | 2.6273 | 13.84 | 62,050 tokens/s |
 
-| 运行 | 改动 | 验证 loss | perplexity | 吞吐 | 峰值显存 |
-|---|---|---:|---:|---:|---:|
-| RoPE | use_rope=true | 6.0844 | 438.9 | 38,447 tokens/s | 1.51 GB |
-| NoPE | use_rope=false | 6.2815 | 534.6 | 41,253 tokens/s | 1.51 GB |
-
-OWT 上 RoPE 的 val_loss 低 0.197，perplexity 低约 18%，趋势与 TinyStories 一致；NoPE 吞吐快 7.3%。绝对 loss 高于 TinyStories，因为 OWT 分布更复杂、词表更大、模型容量有限。
+三组差异在 0.002 以内，吞吐差异在噪声范围。256 上下文、TinyStories、500 步下 `rope_theta` 不敏感；LLaMA 调大 theta 主要针对长上下文。
 
 ### 补充：融合 attention（SDPA）对照
 
 在副本 `var/m5_extension/fused_attention/attention_fused.py` 中把 `scaled_dot_product_attention` 换成 `torch.nn.functional.scaled_dot_product_attention`，未修改基线。
 
-`B=8, H=8, T=256, D=32`：
+单层 microbenchmark，`B=8, H=8, T=256, D=32`：
 
 | 方式 | 单次耗时 |
 |---|---|
@@ -76,9 +76,41 @@ OWT 上 RoPE 的 val_loss 低 0.197，perplexity 低约 18%，趋势与 TinyStor
 | F.scaled_dot_product_attention | 0.191 ms |
 | 加速比 | **2.32x** |
 
-`max diff` = 2.03e-06，数值一致。融合 attention 在相同形状下快 2.32 倍。
+`max diff` = 2.03e-06，数值一致。
 
-- 数据：TinyStories `var/course_data`（主实验、500 步补充、10000 步）；OWT `var/owt_course_data`（跨语料对照）。
+端到端训练，副本 `var/m5_extension/fused_model/model_fused.py`，`B=8, T=256, d_model=256, num_layers=4`，50 步（前向+反向+AdamW）：
+
+| 模型 | 每步耗时 |
+|---|---|
+| 基线（手写 einsum+softmax） | 26.5 ms |
+| 副本（F.scaled_dot_product_attention） | 27.1 ms |
+| 加速比 | **0.98x** |
+
+单层 attention 中 SDPA 快 2.32 倍，但完整模型端到端训练没有收益（略慢 2%）。原因是 attention 只占完整模型计算的一部分，FFN、Norm、Embedding、LM head 和优化器更新占大头；小模型下 SDPA 的收益被摊薄。SDPA 的收益在更大模型、更长序列、推理场景下才会显著。
+
+### 补充：OWT 跨语料对照（500 步）
+
+用 OWT 前 100MB 编码的数据（train 11.4M token，valid 11.4M token，vocab 32000）：
+
+| 运行 | 改动 | 验证 loss | perplexity | 吞吐 | 峰值显存 |
+|---|---|---:|---:|---:|---:|
+| RoPE | use_rope=true | 6.0844 | 438.9 | 38,447 tokens/s | 1.51 GB |
+| NoPE | use_rope=false | 6.2815 | 534.6 | 41,253 tokens/s | 1.51 GB |
+| SwiGLU | swiglu | 6.0844 | 438.9 | 38,983 tokens/s | 1.51 GB |
+| SiLU | silu | 6.2396 | 512.7 | 40,138 tokens/s | 1.51 GB |
+
+OWT 上 RoPE 的 val_loss 低 0.197，SwiGLU 低 0.155，方向和 TinyStories 一致；NoPE 和 SiLU 吞吐更快。
+
+### 补充：OWT 5000 步跨语料对照（40,960,000 token）
+
+| 运行 | 改动 | 验证 loss | perplexity | 吞吐 | 峰值显存 |
+|---|---|---:|---:|---:|---:|
+| RoPE | use_rope=true | 5.3010 | 200.5 | 41,292 tokens/s | 1.51 GB |
+| NoPE | use_rope=false | 5.4616 | 235.5 | 43,853 tokens/s | 1.51 GB |
+
+OWT 5000 步下 RoPE 的 val_loss 低 0.16，perplexity 低约 15%，趋势与 500 步和 TinyStories 一致；NoPE 吞吐快 6.2%。
+
+- 数据：TinyStories `var/course_data`（主实验、500 步补充、10000 步、`rope_theta`）；OWT `var/owt_course_data`（跨语料对照）。
 - 验证窗口：`eval_batches=64, eval_batch_size=8, eval_context_length=256`，`seed=42`。
 - 曲线：`curve.svg`（tokens 横轴）、`time_curve.svg`（wall_seconds 横轴），均为 5000 步基线 vs 候选。
 - 没有失败或提前停止的试跑。
@@ -103,14 +135,14 @@ prompt：`"Once upon a time"`，`max_new_tokens=128`，`temperature=1.0`，`top_
 
 ## 解释与局限
 
-- **证据是否支持假设**：支持。5000 步下 RoPE 的 val_loss 1.8500 低于 NoPE 的 1.9808，perplexity 6.36 vs 7.25；生成质量上 RoPE 也更连贯。NoPE 吞吐快约 8.6%（72,924 vs 67,163 tokens/s），但质量代价明显，速度收益不值得。
-- **两个种子**：500 步短试跑在 seed 42 和 123 下，RoPE 的 val_loss 分别为 2.6281 和 2.6401，NoPE 为 2.9903 和 3.0077，差距稳定（约 0.35–0.37），说明短训练下 RoPE 的优势不是单 seed 偶然。
-- **完整 5000 步**：差距从 500 步的约 0.36 缩小到 0.13，但方向一致，短试跑趋势在完整规模上保持。
-- **10000 步**：RoPE 的 val_loss 继续降到 1.7227，perplexity 5.60，比 5000 步的 1.8500 低 0.127；loss 仍有下降但边际收益减小，train/valid 接近，无明显过拟合。
-- **SwiGLU vs SiLU**：500 步下 SwiGLU val_loss 2.6281，SiLU 2.7369，门控质量更好；SiLU 吞吐略快 1.3%，显存几乎相同。
-- **跨语料对照**：OWT 上 RoPE val_loss 6.0844 vs NoPE 6.2815，方向和 TinyStories 一致，说明 RoPE 的优势不依赖特定语料。
-- **融合 attention**：副本中 SDPA 比手写 einsum+softmax 快 2.32 倍，`max diff` 2e-6，数值一致；未修改基线。
+- **证据是否支持假设**：支持。5000 步下 RoPE 的 val_loss 1.8500 低于 NoPE 的 1.9808；10000 步下 RoPE 1.7227 低于 NoPE 1.8187。两个训练量下 RoPE 都更好，perplexity 分别 6.36 vs 7.25、5.60 vs 6.16。生成质量上 RoPE 也更连贯。NoPE 吞吐快约 7–8.6%，但质量代价明显。
+- **两个种子**：500 步短试跑在 seed 42 和 123 下，RoPE 的 val_loss 分别为 2.6281 和 2.6401，NoPE 为 2.9903 和 3.0077，差距稳定（约 0.35–0.37）。
+- **5000→10000 步**：差距从约 0.13 缩小到 0.096，但方向一致，NoPE 追近但未反超。
+- **SwiGLU vs SiLU**：TinyStories 500 步下 SwiGLU 2.6281，SiLU 2.7369；OWT 500 步下 6.0844 vs 6.2396。门控质量更好，SiLU 吞吐略快（1.3%–3.0%）。
+- **rope_theta**：5000/10000/20000 差异 <0.002，短序列下不敏感。
+- **跨语料对照**：OWT 500 步和 5000 步下 RoPE 都比 NoPE 好，方向和 TinyStories 一致，说明 RoPE 的优势不依赖特定语料。
+- **融合 attention**：单层快 2.32 倍，端到端 0.98x；小模型下收益被其他计算摊薄，SDPA 更适合大模型/长序列/推理。
 - **混杂因素**：RoPE 对照只改了一个开关，配置、数据、seed 都相同，混杂很小。
-- **局限**：5000/10000 步仍不是大规模训练；只有 seed 42 的完整 5000/10000 步，第二个种子只做了 500 步；SwiGLU vs SiLU 和 OWT 对照只做了 500 步、单 seed；融合 attention 只在固定形状 `B=8,H=8,T=256,D=32` 上测。更长训练、多 seed 下差距可能进一步变化。
-- **无收益也如实报告**：本次 RoPE 和 SwiGLU 有收益；若反向结果，也会如实记录。
-- **下一步最有价值的实验**：完整 10000 步跑 NoPE 和第二种子确认稳定性；尝试不同 `rope_theta`（如 5000/20000）看是否进一步改善；在 OWT 上跑完整 5000/10000 步和 SwiGLU/SiLU 对照；融合 attention 在完整模型上验证端到端吞吐。
+- **局限**：10000 步仍不是大规模训练；只有 seed 42 的完整 5000/10000 步，第二个种子只做了 500 步；SwiGLU vs SiLU 和 OWT 对照只做了 500 步（OWT RoPE/NoPE 做了 5000 步）、单 seed；融合 attention 端到端只测了 50 步。
+- **无收益也如实报告**：本次 RoPE 和 SwiGLU 有收益；`rope_theta` 不敏感、SDPA 端到端无收益，均如实记录。
+- **下一步最有价值的实验**：10000 步跑第二个种子确认稳定性；在 OWT 上跑 SwiGLU/SiLU 5000 步；融合 attention 在更大模型/更长序列上验证；尝试不同 `rope_theta` 在长上下文下的效果。
