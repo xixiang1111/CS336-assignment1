@@ -1,6 +1,6 @@
 # M2 报告
 
-- 姓名/学号：奚响/525033910013；代码 commit：`160315f`（M2 扩展）；测试结果：`uv run python -m lab_tools.check m2` 68 passed。
+- 姓名/学号：奚响/525033910013；代码 commit：`160315f`（M2: Transformer forward pass complete）；测试结果：`uv run python -m lab_tools.check m2` 68 passed。
 
 ## 张量形状
 
@@ -17,7 +17,7 @@
 
 - **Parameter、buffer、ModuleList**：
   - Parameter：可学习参数（如权重矩阵 `W`），反向传播时自动计算梯度并更新。
-  - buffer：不参与梯度更新的状态变量（如 RoPE 的 `cos/sin`），随模型保存和移动设备，但反向传播时不更新。
+  - buffer：不参与梯度更新的状态变量（如 RoPE 的 `cos/sin`），随模型保存和移动设备，但反向传播时不更新；`persistent=False` 时不写入权重快照。
   - ModuleList：注册各层，保证 `.parameters()`、`.to(device)`、`state_dict()` 能找到它们。
 
 - **因果 mask 包含对角线；softmax 沿 key 维度**：
@@ -32,6 +32,9 @@
   - 因果性：第 `t` 个位置的输出只依赖 `≤ t` 的输入，改未来输入不影响过去输出。
   - 有限梯度：所有 Parameter 的 `.grad` 没有 NaN/inf；RMSNorm、Softmax 数值稳定性、合理初始化共同保证。
 
+- **RoPE 零位置旋转**：位置 `p=0` 时旋转角为 0，`cos=1, sin=0`，旋转为恒等，不改变 Q/K；测试 `test_rope_zero_position_and_norm` 验证。
+- **RMSNorm 范数保持**：乘可学习 `γ` 前，输出范数由 `sqrt((1/D)Σx²+ε)` 缩放，数值稳定，不除零、不溢出。
+
 ## 资源
 
 假设 `D=256, T=256, D_ff=704, H=8, D_k=32`：
@@ -43,3 +46,9 @@
 - **FFN（SwiGLU）**：`[256,256] @ [256,704]` 共 3 次，FLOPs = `3×2×256×256×704 ≈ 2.7e8`
 
 **T 变长时变化最大的部分**：QKᵀ 和对 V 加权，计算量正比于 `T²`；其他项只正比于 `T`。长文本时注意力分数是主要瓶颈。
+
+**完整模型参数量**（未共享 embedding）：`参数量 = 2VD + L(4D² + 3DF + 2D) + D`。代入 `D=256, V=10000, L=4, F=704`：
+- `2VD = 2 × 10000 × 256 = 5,120,000`
+- `4D² + 3DF + 2D = 4×65536 + 3×256×704 + 512 = 262,144 + 540,672 + 512 = 803,328`
+- `L× = 4 × 803,328 = 3,213,312`
+- 加 `D=256`，总计约 **8,333,568** 参数（约 8.33M）。
