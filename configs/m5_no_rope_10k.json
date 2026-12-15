@@ -1,0 +1,37 @@
+{
+  "description": "\u793a\u4f8b\u9009\u9898\uff1a\u53ea\u5173\u95ed RoPE\u3002\u53ef\u4ee5\u81ea\u7531\u9009\u62e9\u5176\u4ed6\u4f18\u5316\u65b9\u5411\uff0c\u4e0d\u8981\u6c42\u505a\u6b64\u9879\u3002",
+  "model": {
+    "vocab_size": 10000,
+    "context_length": 256,
+    "d_model": 256,
+    "num_layers": 4,
+    "num_heads": 8,
+    "d_ff": 704,
+    "rope_theta": 10000,
+    "use_rope": false,
+    "use_norm": true,
+    "ffn_type": "swiglu",
+    "tie_embeddings": false
+  },
+  "training": {
+    "batch_size": 8,
+    "gradient_accumulation": 4,
+    "total_steps": 10000,
+    "schedule_steps": 10000,
+    "max_lr": 0.001,
+    "min_lr": 0.0001,
+    "warmup_steps": 200,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "weight_decay": 0.01,
+    "eps": 1e-08,
+    "max_grad_norm": 1,
+    "eval_every": 1000,
+    "eval_batches": 64,
+    "eval_batch_size": 8,
+    "eval_context_length": 256,
+    "save_every": 1000,
+    "seed": 42,
+    "precision": "fp32"
+  }
+}
